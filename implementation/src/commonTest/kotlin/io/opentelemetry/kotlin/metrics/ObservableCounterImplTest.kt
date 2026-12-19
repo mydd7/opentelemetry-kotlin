@@ -228,6 +228,43 @@ internal class ObservableCounterImplTest {
         kotlin.test.assertEquals(listOf(-2.5), recordedDoubles)
     }
 
+    @Test
+    fun observableMeasurementsKeepAttributesAboveTheDefaultLimit() {
+        val longCounter = meter.createObservableLongCounter(
+            "many.long.attributes",
+            callbacks = arrayOf({ measurement ->
+                measurement.record(1L) {
+                    repeat(200) { index -> setStringAttribute("long.$index", "$index") }
+                }
+            }),
+        ) as SdkObservableInstrument
+        val doubleCounter = meter.createObservableDoubleCounter(
+            "many.double.attributes",
+            callbacks = arrayOf({ measurement ->
+                measurement.record(1.5) {
+                    repeat(200) { index -> setStringAttribute("double.$index", "$index") }
+                }
+            }),
+        ) as SdkObservableInstrument
+
+        val longAttributeCounts = mutableListOf<Int>()
+        val doubleAttributeCounts = mutableListOf<Int>()
+        val writer = object : ObservableStorageWriter {
+            override fun recordLong(value: Long, attributes: AttributesModel, timestampEpochNanos: Long) {
+                longAttributeCounts.add(attributes.attributes.size)
+            }
+
+            override fun recordDouble(value: Double, attributes: AttributesModel, timestampEpochNanos: Long) {
+                doubleAttributeCounts.add(attributes.attributes.size)
+            }
+        }
+
+        meter.callbackRegistry.collect(mapOf(longCounter to writer, doubleCounter to writer), 100L)
+
+        kotlin.test.assertEquals(listOf(200), longAttributeCounts)
+        kotlin.test.assertEquals(listOf(200), doubleAttributeCounts)
+    }
+
     private class DoubleWriter : ObservableStorageWriter {
         val records = mutableListOf<Pair<Double, Long>>()
 
